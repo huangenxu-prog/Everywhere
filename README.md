@@ -1,0 +1,3 @@
+# Everywhere native iOS build
+
+Reproducible unsigned IPA build of [NodePassProject/Everywhere](https://github.com/NodePassProject/Everywhere) at `d90a2403e87dd590edb6c55d45c89ac12ffe371c`, with its original `Package.resolved` and original app, tunnel and widget identifiers. No custom client code, icon, UI or tunnel modifications. Upstream is GPL-3.0; the build artifacts include the corresponding upstream client source and license. The package pins identify the corresponding upstream core source. Signing requires matching app and extension provisioning, Network Extension and a shared App Group. Build success is not a device networking test.
