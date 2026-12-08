@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -15,20 +15,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rev=286165ae69df383d2b297c03c6336c66c83145b4
+          rev=d90a2403e87dd590edb6c55d45c89ac12ffe371c
           mkdir upstream
           git -C upstream init -q
           git -C upstream fetch -q --depth=1 https://github.com/NodePassProject/Everywhere.git "$rev"
           git -C upstream checkout -q --detach FETCH_HEAD
           test "$(git -C upstream rev-parse HEAD)" = "$rev"
+          sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
           xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version | grep -E '^27\.'
           python3 - <<'PY'
           import json
           from pathlib import Path
           p=Path("upstream/Everywhere.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
           pins={x["identity"]:x["state"] for x in json.loads(p.read_text())["pins"]}
-          assert pins["everywherecore"]["revision"]=="4a414ab2c8c666f211e0525d7b8b6e6f37885b37"
-          assert pins["everywherecore"]["version"]=="2026.11.15"
+          assert pins["everywherecore"]["revision"]=="618dffd7d04f4b4d61eba31703099840d7b0a058"
+          assert pins["everywherecore"]["version"]=="2026.12.02"
           print("CORE_PIN_OK", pins["everywherecore"])
           PY
       - name: Upstream project preparation
@@ -53,7 +55,7 @@ jobs:
           xcodebuild -project upstream/Everywhere.xcodeproj -scheme Everywhere -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/EverywhereDevice" -clonedSourcePackagesDirPath "$RUNNER_TEMP/EverywherePackages" -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO IPHONEOS_DEPLOYMENT_TARGET=17.0 ARCHS=arm64 build >output/device.log 2>&1 || { grep -E 'error:|fatal error:|Undefined symbols|BUILD FAILED' output/device.log | tail -80 || true; tail -30 output/device.log; exit 1; }
           app="$RUNNER_TEMP/EverywhereDevice/Build/Products/Release-iphoneos/Everywhere.app"
           ditto "$app" output/stage/Payload/Everywhere.app
-          lipo -verify_arch arm64 "$app/Everywhere"
+          lipo "$app/Everywhere" -verify_arch arm64
           python3 - "$app" <<'PY'
           import plistlib, sys
           from pathlib import Path
@@ -63,16 +65,16 @@ jobs:
           assert info["CFBundleIdentifier"]=="com.argsment.Everywhere"
           assert info["CFBundleSupportedPlatforms"]==["iPhoneOS"]
           exts={read(p/"Info.plist")["CFBundleIdentifier"]:read(p/"Info.plist") for p in (app/"PlugIns").glob("*.appex")}
-          assert set(exts)=={"com.argsment.Everywhere.EverywhereNE"},exts
+          assert set(exts)=={"com.argsment.Everywhere.EverywhereNE","com.argsment.Everywhere.Widget"},exts
           assert exts["com.argsment.Everywhere.EverywhereNE"]["NSExtension"]["NSExtensionPointIdentifier"]=="com.apple.networkextension.packet-tunnel"
-          for target in ("Everywhere","EverywhereNE"):
+          for target in ("Everywhere","EverywhereNE","EverywhereWidget"):
               ent=read(Path("upstream")/target/(target+".entitlements"))
               assert ent["com.apple.security.application-groups"]==["group.com.argsment.Everywhere"]
               assert "packet-tunnel-provider" in ent["com.apple.developer.networking.networkextension"]
-          print("IPA_STRUCTURE_OK: native app and tunnel; source entitlements agree")
+          print("IPA_STRUCTURE_OK: native app, tunnel and widget; source entitlements agree")
           PY
           (cd output/stage && ditto -c -k --keepParent Payload ../Everywhere-unsigned.ipa)
-          for t in Everywhere EverywhereNE; do cp "upstream/$t/$t.entitlements" "output/$t.entitlements"; done
+          for t in Everywhere EverywhereNE EverywhereWidget; do cp "upstream/$t/$t.entitlements" "output/$t.entitlements"; done
           git -C upstream archive --format=zip -o "$PWD/output/Everywhere-corresponding-source.zip" HEAD
           cp upstream/Everywhere.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved output/Package.resolved
           shasum -a 256 output/Everywhere-unsigned.ipa >output/IPA.sha256
