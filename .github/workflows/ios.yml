@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p output/stage/Payload
-          xcodebuild -project upstream/Everywhere.xcodeproj -scheme Everywhere -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/EverywhereDevice" -clonedSourcePackagesDirPath "$RUNNER_TEMP/EverywherePackages" -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 build >output/device.log 2>&1 || { tail -100 output/device.log; exit 1; }
+          xcodebuild -project upstream/Everywhere.xcodeproj -scheme Everywhere -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/EverywhereDevice" -clonedSourcePackagesDirPath "$RUNNER_TEMP/EverywherePackages" -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO IPHONEOS_DEPLOYMENT_TARGET=17.0 ARCHS=arm64 build >output/device.log 2>&1 || { grep -E 'error:|fatal error:|Undefined symbols|BUILD FAILED' output/device.log | tail -80 || true; tail -30 output/device.log; exit 1; }
           app="$RUNNER_TEMP/EverywhereDevice/Build/Products/Release-iphoneos/Everywhere.app"
           ditto "$app" output/stage/Payload/Everywhere.app
           lipo -verify_arch arm64 "$app/Everywhere"
